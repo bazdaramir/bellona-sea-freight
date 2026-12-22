@@ -1,21 +1,22 @@
 import * as THREE from 'three';
+import { CLOUDS } from './noise.js';
 
 /** Clouds and thin mist between the camera and the sea, gulls with shadows, the plane's shadow, rain. */
 export class Sky {
-  constructor(noise) {
+  constructor(noise, cumulus) {
     this.group = new THREE.Group();
-    const cu = this.cu = { tN: { value: noise }, uFlow: { value: new THREE.Vector2() }, uTime: { value: 0 }, uAmt: { value: 1 }, uMist: { value: .5 }, uCol: { value: new THREE.Color() }, uClear: { value: new THREE.Vector3(0, 0, 26) } };
+    const cu = this.cu = { tN: { value: noise }, tP: { value: cumulus }, uShade: { value: new THREE.Color() }, uFlow: { value: new THREE.Vector2() }, uTime: { value: 0 }, uAmt: { value: 1 }, uMist: { value: .5 }, uCol: { value: new THREE.Color() }, uClear: { value: new THREE.Vector3(0, 0, 26) } };
     this.clouds = new THREE.Mesh(new THREE.PlaneGeometry(900, 900).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({
       uniforms: cu, transparent: true, depthWrite: false,
       vertexShader: 'varying vec3 vW; void main(){ vec4 w=modelMatrix*vec4(position,1.); vW=w.xyz; gl_Position=projectionMatrix*viewMatrix*w; }',
-      fragmentShader: /* glsl */`varying vec3 vW; uniform sampler2D tN; uniform vec2 uFlow; uniform float uTime,uAmt,uMist; uniform vec3 uCol,uClear;
-      void main(){ vec2 wp=vW.xz+uFlow*1.0; vec2 cp=wp*.0062;
-        float a=texture2D(tN,cp).r, b=texture2D(tN,cp*2.7).r, c=texture2D(tN,cp*7.+uTime*.003).b;
-        float d=smoothstep(.56,.92,a*.8+b*.24+(c-.5)*.09);
-        float m=smoothstep(.35,.95,texture2D(tN,wp*vec2(.0021,.0052)+uTime*.0011).r*.7+texture2D(tN,wp*.0095-uTime*.002).r*.35);
-        float r=length((vW.xz-uClear.xy)*vec2(.62,1.)); float clr=smoothstep(uClear.z*.45,uClear.z*1.5,r);
-        float al=(d*(.34+.12*c)*uAmt*.9 + m*.13*uMist)*mix(.12,1.,clr);
-        gl_FragColor=vec4(uCol*(.72+.4*c),al); }`,
+      fragmentShader: /* glsl */`varying vec3 vW; uniform sampler2D tN,tP; uniform vec2 uFlow; uniform float uTime,uAmt,uMist; uniform vec3 uCol,uClear,uShade;
+      ${CLOUDS}
+      void main(){ vec2 wp=vW.xz+uFlow;
+        float m=smoothstep(.35,.95,texture2D(tN,wp*vec2(.0021,.0052)+uTime*.0011).r*.7+texture2D(tN,wp*.0095-uTime*.002).r*.35)*.12*uMist;
+        float r=length((vW.xz-uClear.xy)*vec2(.62,1.)), clr=smoothstep(uClear.z*.55,uClear.z*1.6,r);
+        vec3 k=texture2D(tP,CUV(wp)).rgb; float a=k.g*cover(wp)*min(uAmt,1.)*clr;
+        vec3 c=(uCol*k.r+uShade*vec3(.86,.98,1.14)*(k.b*.72+k.g*.28))/max(k.g,.02); m*=mix(.12,1.,clr);
+        float al=a+m*(1.-a); gl_FragColor=vec4((c*a+uCol*.8*m*(1.-a))/max(al,.001),al); }`,
     }));
     this.clouds.position.y = 26; this.clouds.renderOrder = 10; this.group.add(this.clouds);
 
@@ -57,7 +58,7 @@ export class Sky {
 
   update(t, dt, L, flow, cf, cam, q) {
     const u = this.cu; u.uFlow.value.copy(flow); u.uTime.value = t; u.uAmt.value = L.cloud; u.uMist.value = L.mist;
-    u.uCol.value.setRGB(...L.sky).multiplyScalar(.45 + .55 * L.day);
+    u.uCol.value.setRGB(...L.sky).lerp(new THREE.Color().setRGB(...L.key), .28 * L.day).multiplyScalar(.27 + .60 * L.day); u.uShade.value.setRGB(...L.sky).lerp(new THREE.Color().setRGB(...L.near), .42).multiplyScalar(.24 + .52 * L.day);
     this.clouds.visible = q > 0 || L.mist > .8;
     const sh = [-L.sun[0], -L.sun[1]];
     this.gulls.forEach((g, i) => {

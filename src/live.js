@@ -24,10 +24,10 @@ export async function start(C) {
   const { Stage } = await import('./scene/index.js'); await load(38);
   await fonts; await load(50);
   const S = new Stage($('#sea')); await load(74);
-  await Promise.all([S.r.compileAsync(S.scene, S.cam).catch(() => {}), S.globe.tex.image ? 0 : new Promise((r) => { const t = setInterval(() => { if (S.globe.tex.image) { clearInterval(t); r(); } }, 40); setTimeout(r, 5000); })]); await load(92);
+  await Promise.all([S.r.compileAsync(S.scene, S.cam).catch(() => {}), Promise.race([S.globe.ready, new Promise((r) => setTimeout(r, 9000))])]); await load(92);
   // warm the pipeline so the first dive does not hitch
   S.mode = 'sea'; for (const p of [progressOf(7), progressOf(4), progressOf(2), 0]) { S.update(1 / 60, locate(p)); S.render(); } S.lift = 0; S.lastDist = undefined;
-  S.mode = 'globe'; S.update(1 / 60, locate(0)); S.render(); await load(100);
+  S.mode = 'globe'; S.veilK = .3; S.update(1 / 60, locate(0)); S.render(); S.veilK = 0; await load(100);
 
   // scroll → one progress value ------------------------------------------------
   const track = $('#track'), H = () => (track.style.height = TOTAL_VH * innerHeight + innerHeight + 'px'); H();
@@ -47,7 +47,7 @@ export async function start(C) {
   function begin(fast) {
     if (beginning) return beginning; const T = fast ? .75 : 1, v = { k: 0 };
     return (beginning = new Promise((res) => {
-      gsap.timeline({ onComplete: () => { $('#intro').classList.add('gone'); } })
+      gsap.timeline({ onComplete: () => { $('#intro').classList.add('gone'); S.globe.dispose(); } })
         .to('.intro-in', { opacity: 0, scale: 1.18, duration: .55 * T, ease: 'power2.in' }, 0)
         .to(S, { dive: 1, duration: 1.35 * T, ease: 'power2.in' }, 0)
         .to(v, { k: 1, duration: 1.75 * T, ease: 'none', onUpdate: () => { S.veilK = v.k; } }, .55 * T)

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { bakeWaves, bakeNoise } from './noise.js';
+import { bakeWaves, bakeNoise, bakePuff, bakeClouds } from './noise.js';
 import { Water } from './water.js';
 import { Wake } from './wake.js';
 import { Ship, CONT } from './ship.js';
@@ -7,7 +7,7 @@ import { Islands } from './islands.js';
 import { Sky } from './sky.js';
 import { Buoys } from './buoys.js';
 import { Port } from './port.js';
-import { Globe, cloudVeil } from './globe.js';
+import { Globe, Veil } from './globe.js';
 import { DemoBox, ACCENT } from './box.js';
 import { lightAt, toLight } from './light.js';
 import { at, LENGTH, locate, segs } from '../voyage.js';
@@ -23,17 +23,17 @@ export class Stage {
     const r = this.r = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance', alpha: false });
     r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap; r.autoClear = false; r.setClearColor('#01060f', 1);
     this.scene = new THREE.Scene(); this.cam = new THREE.PerspectiveCamera(FOV, 1, .5, 1200);
-    this.waves = bakeWaves(r); this.noise = bakeNoise(r);
+    this.waves = bakeWaves(r); this.noise = bakeNoise(r); this.puff = bakePuff(r); this.cumulus = bakeClouds(r, this.puff);
     this.flow = new THREE.Vector2(); this.t = 0; this.speed = 4; this.follow = new THREE.Vector2(); this.ptr = new THREE.Vector2(); this.ptrW = new THREE.Vector4();
-    this.water = new Water(this.waves, this.noise); this.scene.add(this.water.mesh);
+    this.water = new Water(this.waves, this.noise, this.cumulus); this.scene.add(this.water.mesh);
     this.wake = new Wake(r, this.noise, 512);
     this.ship = new Ship(); this.scene.add(this.ship.group);
     this.world = new THREE.Group(); this.scene.add(this.world);
-    this.islands = new Islands(r, this.noise); this.world.add(this.islands.group);
+    this.islands = new Islands(r, this.noise, this.puff); this.world.add(this.islands.group);
     this.buoys = new Buoys(); this.world.add(this.buoys.group);
     this.port = new Port(this.ship); this.world.add(this.port.group);
-    this.sky = new Sky(this.noise); this.scene.add(this.sky.group);
-    this.globe = new Globe(); this.veil = cloudVeil(this.noise);
+    this.sky = new Sky(this.noise, this.cumulus); this.scene.add(this.sky.group);
+    this.globe = new Globe(this.noise); this.veil = new Veil(this.puff);
     this.box = new DemoBox(r); this.boxRig = new THREE.Group(); this.boxRig.add(this.box.group); this.scene.add(this.boxRig);
     // the orange container of the finale, and two small lights that follow whichever hero container is on stage
     this.fbox = new DemoBox(r, ACCENT); this.fbox.cargo = false; this.fbox.maxAngle = 1.84; this.fbox.group.visible = false; this.scene.add(this.fbox.group); this.fexit = 0;
@@ -55,7 +55,7 @@ export class Stage {
   resize() {
     const w = innerWidth, h = innerHeight; this.phone = w < 760 || w / h < .8; this.w = w; this.h = h;
     const cap = this.phone ? 1.5 : 2, q = this.quality ?? 2; this.r.setPixelRatio(Math.min(devicePixelRatio || 1, cap) * [.7, .88, 1][q]); this.r.setSize(w, h, false);
-    this.cam.aspect = w / h; this.cam.updateProjectionMatrix(); this.veil.u.uAsp.value = w / h; this.px = this.r.domElement.height / (2 * TAN);
+    this.cam.aspect = w / h; this.cam.updateProjectionMatrix(); this.veil.resize(w * this.r.getPixelRatio(), h * this.r.getPixelRatio(), q); this.globe.stars.uniforms.uDpr.value = this.r.getPixelRatio(); this.px = this.r.domElement.height / (2 * TAN);
   }
 
   camera(cf, dt) {
@@ -167,7 +167,7 @@ export class Stage {
   render() {
     const r = this.r; r.setRenderTarget(null); r.clear();
     if (this.mode === 'globe') r.render(this.globe.scene, this.globe.cam); else r.render(this.scene, this.cam);
-    if (this.veilK > 0 && this.veilK < 1) { this.veil.u.uK.value = this.veilK; r.render(this.veil.scene, this.cam); }
+    if (this.veilK > 0 && this.veilK < 1) this.veil.draw(r, this.cam, this.veilK);
   }
 }
 export { locate, segs };

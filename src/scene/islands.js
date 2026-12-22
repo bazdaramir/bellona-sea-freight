@@ -5,7 +5,7 @@ import { Kit, steel, PALETTE } from './kit.js';
 
 // Height maps are baked once on the GPU; lighting, surf and shallows stay live.
 function bakeHeight(renderer, seed, coast) {
-  const rt = new THREE.WebGLRenderTarget(coast ? 2048 : 640, 640, { type: THREE.HalfFloatType, format: THREE.RGBAFormat, depthBuffer: false, minFilter: THREE.LinearMipmapLinearFilter, generateMipmaps: true });
+  const rt = new THREE.WebGLRenderTarget(coast ? 4096 : 1024, coast ? 1024 : 1024, { type: THREE.HalfFloatType, format: THREE.RGBAFormat, depthBuffer: false, minFilter: THREE.LinearMipmapLinearFilter, generateMipmaps: true });
   rt.texture.anisotropy = 4;
   const m = new THREE.ShaderMaterial({
     vertexShader: VERT_FS, uniforms: { sd: { value: seed } }, fragmentShader: TILE_NOISE + /* glsl */`
@@ -37,31 +37,42 @@ function bakeHeight(renderer, seed, coast) {
 }
 
 const FRAG = /* glsl */`
-varying vec2 vUv; varying vec3 vW; uniform sampler2D tH, tN; uniform vec2 uSun, uPx, uAsp; uniform float uTime, uEl, uDay, uRoad, uHot, uNight, uFade;
+varying vec2 vUv; varying vec3 vW; uniform sampler2D tH, tN, tP; uniform vec2 uSun, uPx, uAsp; uniform float uTime, uEl, uDay, uRoad, uHot, uNight, uFade;
 uniform vec3 uKey, uAmb, uNear, uSky, uDeep;
 float H(vec2 u){ return texture2D(tH,u).r; }
 float roadY(float x){ return .66+.05*sin(x*9.)+.028*sin(x*23.+1.); }
 void main(){
   vec4 t=texture2D(tH,vUv); float h=t.r;
-  vec2 e=uPx*1.3;
+  vec2 e=uPx*1.3, wu=vUv*uAsp*26.;                         // wu: position in world units
   vec2 g=vec2(H(vUv+vec2(e.x,0.))-H(vUv-vec2(e.x,0.)), H(vUv+vec2(0.,e.y))-H(vUv-vec2(0.,e.y)))/(2.*1.3);
-  g*=vec2(1.,-1.)*${'52.'};                     // uv.y runs against world z
-  vec3 n=normalize(vec3(-g.x,1.,-g.y));
+  g*=vec2(1.,-1.)*${'83.'};                     // uv.y runs against world z
+  // small rocks and gullies on top of the baked relief
+  vec4 d0=texture2D(tN,wu*.047), dA=texture2D(tN,wu*.047+vec2(.006,0.)), dB=texture2D(tN,wu*.047+vec2(0.,.006)), f0=texture2D(tN,wu*.19);
+  vec2 dg=vec2(dA.b-d0.b,-(dB.b-d0.b))*3.2; float dry=smoothstep(.0,.05,h);
+  vec3 n=normalize(vec3(-g.x-dg.x*dry,1.,-g.y-dg.y*dry));
   vec2 sd=normalize(uSun);
   vec3 L=normalize(vec3(sd.x,uEl*.85,sd.y));
   // self shadow along the sun direction
   float sh=1.; vec2 su=vec2(sd.x,-sd.y)*uPx/uAsp*0.+vec2(sd.x,-sd.y)*uPx;
-  for(int i=1;i<=7;i++){ float k=float(i)*float(i)*1.5; sh=min(sh,1.-smoothstep(.0,.055,H(vUv+su*k)-h-k*.0052*uEl)*.85); }
+  for(int i=1;i<=7;i++){ float k=float(i)*float(i)*2.2; sh=min(sh,1.-smoothstep(.0,.13,H(vUv+su*k)-h-k*.0036*uEl)*.85); }
   float dif=max(dot(n,L),0.)*sh;
   float slope=1.-n.y;
   vec3 rock=mix(vec3(.30,.245,.205),vec3(.50,.43,.36),t.b*.9+.1*t.g);
   rock=mix(rock,vec3(.19,.16,.145),smoothstep(.45,.95,slope));
   vec3 green=mix(vec3(.12,.16,.085),vec3(.25,.25,.125),t.g);
   float veg=smoothstep(.46,.62,t.g+h*.25)*smoothstep(.62,.25,slope)*smoothstep(.05,.13,h);
-  vec3 alb=mix(rock,green,veg*.85);
-  alb=mix(vec3(.40,.35,.285),alb,smoothstep(.0,.055,h));         // wet sand / pale rim
-  alb*=mix(.42,1.,smoothstep(-.005,.022,h));
-  alb*=.72+.5*texture2D(tN,vUv*uAsp*7.).b;
+  // strata on steep faces, then tree canopy: rounded crowns with their own light and shade
+  rock*=.80+.34*smoothstep(.3,.7,texture2D(tN,vec2(h*5.5+d0.r*.25,d0.a*.12)).b)*smoothstep(.10,.5,slope)+.10*f0.b;
+  vec2 cu=wu*.085; vec2 sv=normalize(vec2(sd.x,-sd.y)); float cr=texture2D(tP,cu).r, cr2=texture2D(tP,cu*2.6+.3).g, crs=texture2D(tP,cu+sv*.0075).r, crs2=texture2D(tP,cu*2.6+.3+sv*.012).g;
+  float tree=smoothstep(.30,.62,veg+(cr-.55)*.9+(d0.r-.5)*.7)*smoothstep(.045,.10,h)*step(.02,veg);
+  float tl=clamp(.62+(cr-crs)*2.6+(cr2-crs2)*1.5,.12,1.5);
+  vec3 alb=mix(rock,green,veg*.72);
+  vec3 leaf=mix(vec3(.055,.085,.038),vec3(.165,.205,.085),cr*.55+cr2*.45)*mix(vec3(1.),vec3(1.16,1.04,.78),d0.a*.6);
+  alb=mix(alb,leaf*(.55+tl*.85),tree); dif=mix(dif,max(L.y,.15)*sh*(.35+.85*tl),tree*.8);
+  float bch=smoothstep(.030+.16*max(d0.r-.42,-.10)+.03*(f0.r-.5),.004,h)*smoothstep(.55,.22,slope);
+  alb=mix(alb,mix(vec3(.56,.49,.385),vec3(.66,.60,.49),f0.b)*(.9+.2*f0.r),bch*.92);         // pale sand in the coves
+  alb*=mix(.46,1.,smoothstep(-.004,.016+.012*d0.r,h));
+  alb*=.78+.42*f0.b;
   float road=0.;
   if(uRoad>.5){ float ry=abs(vUv.y-roadY(vUv.x)); float w=.0085;
     float onl=smoothstep(.0,.03,h);
@@ -70,15 +81,19 @@ void main(){
     vec3 asph=vec3(.145,.15,.16); float dash=step(.5,fract(vUv.x*95.));
     asph=mix(asph,vec3(.72,.7,.6),smoothstep(w*.13,w*.06,ry)*dash+smoothstep(w*.08,0.,abs(ry-w*.82))*.75);
     alb=mix(alb,asph,road); dif=mix(dif,max(L.y,0.)*mix(sh,1.,.5),road); }
-  vec3 land=alb*(uKey*dif*1.25+uAmb*(.55+.45*n.y));
+  vec3 land=alb*(uKey*dif*1.36+uAmb*(.66+.45*n.y));
   // sea around the land
   float dep=clamp(-h,0.,1.);
-  vec3 shallow=mix(uNear*1.35+vec3(.015,.085,.085)*uDay, uNear*.9, smoothstep(0.,.20,dep));
-  float a=exp(-dep*dep*70.)*.70*smoothstep(.62,.3,dep);
-  vec4 no=texture2D(tN,vUv*uAsp*2.6+vec2(uTime*.004,0.)); float lace=texture2D(tN,vUv*uAsp*5.2-uTime*.003).g;
-  float ph=dep*44.-uTime*.55+no.r*5.;
-  float surf=smoothstep(.35,.95,sin(ph))*exp(-dep*12.)*smoothstep(.12,.45,lace+no.r*.25);
-  float rim=smoothstep(.040+.035*no.r,.0,dep)*(.62+.6*lace);
+  // reef flats: turquoise over sand, darker patches of weed, all fading into the deep
+  float reef=smoothstep(.35,.70,d0.r*.65+texture2D(tN,wu*.021+.4).r*.45), wv=texture2D(tN,wu*.10+vec2(uTime*.006,uTime*.004)).b;
+  vec3 shallow=mix(uNear*1.5+vec3(.06,.235,.225)*uDay*(.72+.5*wv), uNear*1.05+vec3(.0,.055,.07)*uDay, smoothstep(0.,.27,dep));
+  shallow*=1.-.42*reef*smoothstep(.012,.05,dep);
+  float a=exp(-dep*dep*(17.+22.*d0.a))*.80*smoothstep(.62,.3,dep);
+  vec4 no=texture2D(tN,vUv*uAsp*2.6+vec2(uTime*.004,0.)); vec2 fw=wu+(d0.rb-.5)*3.; float lace=texture2D(tN,fw*.13-uTime*.003).g*.55+texture2D(tN,fw*.37+uTime*.004).g*.45;
+  float ph=dep*62.-uTime*.62+no.r*7.+d0.a*2.5;
+  float expo=.45+.55*smoothstep(-.35,.45,dot(normalize(g+1e-4),vec2(sd.y,-sd.x))+(no.r-.5)*1.6);   // the weather side breaks harder
+  float surf=(smoothstep(.25,1.,sin(ph))*1.15+smoothstep(-.6,1.,sin(ph))*.30)*exp(-dep*11.)*smoothstep(.10,.50,lace+no.r*.22)*expo;
+  float rim=smoothstep(.022+.05*no.r*expo,.0,dep)*smoothstep(-.05,.42,lace+(no.r-.42)*1.1)*(.55+.45*expo);
   float foam=clamp(rim*1.15+surf*.72,0.,1.);
   // land shadow on the water
   float ws=0.; for(int i=1;i<=5;i++) ws=max(ws,smoothstep(.02,.10,H(vUv+su*float(i)*7.)-float(i)*.035*uEl));
@@ -93,9 +108,9 @@ void main(){
 }`;
 
 export class Islands {
-  constructor(renderer, noise) {
+  constructor(renderer, noise, puff) {
     this.group = new THREE.Group();
-    this.shared = { tN: { value: noise }, uSun: { value: new THREE.Vector2() }, uTime: { value: 0 }, uEl: { value: 1 }, uDay: { value: 1 }, uNight: { value: 0 }, uKey: { value: new THREE.Color() }, uAmb: { value: new THREE.Color() }, uNear: { value: new THREE.Color() }, uSky: { value: new THREE.Color() }, uDeep: { value: new THREE.Color() } };
+    this.shared = { tN: { value: noise }, tP: { value: puff }, uSun: { value: new THREE.Vector2() }, uTime: { value: 0 }, uEl: { value: 1 }, uDay: { value: 1 }, uNight: { value: 0 }, uKey: { value: new THREE.Color() }, uAmb: { value: new THREE.Color() }, uNear: { value: new THREE.Color() }, uSky: { value: new THREE.Color() }, uDeep: { value: new THREE.Color() } };
     this.list = []; this.tips = [];
     this.maps = [1, 2.3, 3.1, 4.7, 5.9, 7.2].map((s) => bakeHeight(renderer, s, false));
     const S = segs, add = (d, z, size, map, rot = 0) => { const r = at(d); return this.island(r.x, r.z + z, size, map, rot); };
@@ -115,7 +130,7 @@ export class Islands {
 
   island(x, z, size, mapI, rot, coastMap) {
     const w = coastMap ? size * 6 : size, asp = new THREE.Vector2(coastMap ? 6 : 1, 1).multiplyScalar(coastMap ? 1.6 : size / 26);
-    const u = { ...this.shared, uSun: { value: new THREE.Vector2(-1, -1) }, tH: { value: coastMap || this.maps[mapI] }, uPx: { value: new THREE.Vector2(coastMap ? 1 / 2048 : 1 / 640, 1 / 640) }, uAsp: { value: asp }, uRoad: { value: coastMap ? 1 : 0 }, uHot: { value: 0 }, uFade: { value: 1 } };
+    const u = { ...this.shared, uSun: { value: new THREE.Vector2(-1, -1) }, tH: { value: coastMap || this.maps[mapI] }, uPx: { value: new THREE.Vector2(coastMap ? 1 / 4096 : 1 / 1024, 1 / 1024) }, uAsp: { value: asp }, uRoad: { value: coastMap ? 1 : 0 }, uHot: { value: 0 }, uFade: { value: 1 } };
     const m = new THREE.Mesh(new THREE.PlaneGeometry(w, size).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({
       uniforms: u, fragmentShader: FRAG, transparent: true, depthWrite: false,
       vertexShader: 'varying vec2 vUv; varying vec3 vW; void main(){ vUv=uv; vec4 w=modelMatrix*vec4(position,1.); vW=w.xyz; gl_Position=projectionMatrix*viewMatrix*w; }',

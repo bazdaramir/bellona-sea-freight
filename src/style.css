@@ -97,7 +97,7 @@ dialog{border:0;padding:0;color:#fff;max-width:none;max-height:none}
 .live #intro{position:fixed;inset:0;display:grid;place-items:center;z-index:5}.live #intro.gone{visibility:hidden}
 .intro-in{display:grid;justify-items:center;text-align:center}.live .intro-in{margin-top:5vh}
 .live #intro h1{font-size:clamp(66px,11.200vw,176px);line-height:1.12;margin:6px 0 34px;text-shadow:0 0 60px rgba(2,11,24,.7)}.live #intro h1>span{display:block}.live #intro h1>span:first-child{transform:translateX(17%)}.live #intro h1>span:last-child{transform:translateX(-6%)}
-.lead{font-size:clamp(16px,1.300vw,20px);color:#e4eef6;margin-bottom:26px}.live .intro-in .kicker{justify-self:center}
+.lead{font-size:clamp(16px,1.300vw,20px);color:#e4eef6;margin-bottom:26px}.live .intro-in .kicker{justify-self:center;color:#bdf1fb;text-shadow:0 0 14px rgba(1,6,15,.95),0 1px 4px rgba(1,6,15,.9)}
 /* chrome */
 .live #bar{position:fixed;inset:0 0 auto;height:78px;z-index:30;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;padding:0 var(--pad)}
 #logo{grid-column:2;display:grid;justify-items:center;line-height:1;gap:5px;direction:rtl}#logo b{font-weight:900;font-size:27px;letter-spacing:-.02em}#logo small{font:400 10px/1 var(--mono);letter-spacing:.42em;margin-right:-.42em;color:var(--dim)}

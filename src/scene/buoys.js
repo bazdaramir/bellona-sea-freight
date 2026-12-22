@@ -10,12 +10,17 @@ export class Buoys {
     const k = new Kit(), A = '#d9dee0', B = '#33424f';
     k.cyl(1.05, .92, .55, 0, .2, 0, B, 0, 24); k.cyl(1.08, 1.08, .12, 0, .42, 0, '#8a949e', 0, 24); k.cyl(.9, .9, .06, 0, .5, 0, '#55636e', 0, 24);
     for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2 + .4; k.beam([Math.cos(a) * .72, .5, Math.sin(a) * .72], [Math.cos(a) * .22, 2.5, Math.sin(a) * .22], .07, A); const b = a + Math.PI / 2; k.beam([Math.cos(a) * .52, 1.3, Math.sin(a) * .52], [Math.cos(b) * .52, 1.3, Math.sin(b) * .52], .05, A); }
-    k.cyl(.3, .3, .1, 0, 2.5, 0, A);
+    k.cyl(.3, .3, .1, 0, 2.5, 0, A); k.cyl(.17, .21, .3, 0, 2.62, 0, '#2a3741', 0, 16);
+    // float collar in painted segments, fenders, lifting eyes, solar panels, vent
+    for (let i = 0; i < 12; i++) { const a = i * Math.PI / 6; k.box(.17, .05, .5, Math.cos(a) * .97, .49, Math.sin(a) * .97, i % 2 ? '#dfe4e4' : '#2f4354', [0, -a, 0]); }
+    k.add(new THREE.TorusGeometry(1.08, .07, 8, 40).rotateX(Math.PI / 2), '#171c20', { p: [0, .3, 0] });
+    for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2 + .4 + Math.PI / 4; k.box(.05, .34, .46, Math.cos(a) * .50, 1.75, Math.sin(a) * .50, '#16324e', [0, -a, .55]); k.box(.03, .38, .50, Math.cos(a) * .47, 1.73, Math.sin(a) * .47, '#cfd6d8', [0, -a, .55]); k.cyl(.05, .05, .14, Math.cos(a) * .72, .58, Math.sin(a) * .72, '#d0a63f', 0, 10); }
+    k.box(.34, .22, .28, .28, .64, -.3, '#7d8a92'); k.cyl(.09, .09, .16, -.35, .6, .3, '#b9c2c5', 0, 12);
     const geo = k.geometry(), mat = steel({ grime: .35 });
     this.d.forEach((d, i) => {
       const r = at(d), g = new THREE.Group(); g.position.set(r.x, 0, r.z + 8.4); g.rotation.y = i;
       const m = new THREE.Mesh(geo, mat); m.castShadow = true; m.scale.setScalar(1.5); g.add(m);
-      const cap = new THREE.Mesh(new THREE.SphereGeometry(.34, 16, 12), new THREE.MeshBasicMaterial({ color: '#55636e' })); cap.position.y = 4.2; cap.scale.setScalar(1.4); g.add(cap);
+      const cap = new THREE.Mesh(new THREE.SphereGeometry(.24, 20, 14), new THREE.MeshBasicMaterial({ color: '#55636e' })); cap.position.y = 4.2; cap.scale.setScalar(1.4); g.add(cap);
       const halo = new THREE.Mesh(new THREE.PlaneGeometry(19, 19).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({
         transparent: true, depthWrite: false, uniforms: { uOn: { value: 0 }, uT: { value: 0 }, uS: { value: i } },
         vertexShader: 'varying vec2 v; void main(){ v=uv*2.-1.; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
