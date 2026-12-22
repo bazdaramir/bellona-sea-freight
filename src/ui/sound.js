@@ -1,0 +1,19 @@
+// Everything is synthesised with Web Audio. Nothing starts before the visitor asks for it.
+export class Sound {
+  constructor() { this.on = false; }
+  start() {
+    const A = this.a = new (window.AudioContext || window.webkitAudioContext)(), m = this.m = A.createGain(); m.gain.value = 0;
+    const cp = A.createDynamicsCompressor(); m.connect(cp).connect(A.destination);
+    const len = A.sampleRate * 6, buf = this.buf = A.createBuffer(2, len, A.sampleRate);
+    for (let c = 0; c < 2; c++) { const d = buf.getChannelData(c); let b = 0; for (let i = 0; i < len; i++) { b = b * .97 + (Math.random() * 2 - 1) * .13; d[i] = b; } for (let i = 0; i < 4000; i++) { const k = i / 4000; d[i] = d[i] * k + d[len - 4000 + i] * (1 - k); } }
+    const noise = (type, f, q, g, rate = 1) => { const s = A.createBufferSource(); s.buffer = buf; s.loop = true; s.loopEnd = 6 - 4000 / A.sampleRate; s.playbackRate.value = rate; const fl = A.createBiquadFilter(); fl.type = type; fl.frequency.value = f; fl.Q.value = q; const G = A.createGain(); G.gain.value = g; s.connect(fl).connect(G).connect(m); s.start(0, Math.random() * 4); return { fl, G }; };
+    const lfo = (p, f, d) => { const o = A.createOscillator(), g = A.createGain(); o.frequency.value = f; g.gain.value = d; o.connect(g).connect(p); o.start(); };
+    const w1 = noise('lowpass', 420, .4, .55), w2 = noise('bandpass', 1100, .5, .20, 1.3); lfo(w1.G.gain, .11, .22); lfo(w2.G.gain, .17, .12); lfo(w1.fl.frequency, .07, 160);
+    this.wash = noise('highpass', 1800, .3, .02, 1.6); this.rain = noise('highpass', 3200, .2, 0, 2);
+    const e = this.eng = A.createGain(); e.gain.value = .05; const lp = A.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 130; this.osc = [38, 57.300, 76.500].map((f, i) => { const o = A.createOscillator(); o.type = i ? 'triangle' : 'sawtooth'; o.frequency.value = f; o.connect(lp); o.start(); o.f0 = f; return o; }); lp.connect(e).connect(m); lfo(e.gain, 1.9, .012);
+  }
+  async toggle() { if (!this.a) this.start(); this.on = !this.on; if (this.on) await this.a.resume(); this.m.gain.setTargetAtTime(this.on ? .55 : 0, this.a.currentTime, .5); this.next = this.a.currentTime + 4; if (!this.on) setTimeout(() => !this.on && this.a.suspend(), 1800); return this.on; }
+  gull() { const A = this.a, n = 2 + Math.floor(Math.random() * 3), P = A.createStereoPanner(); P.pan.value = Math.random() * 1.6 - .8; const G = A.createGain(); G.gain.value = .03 + Math.random() * .02; P.connect(G).connect(this.m); for (let i = 0; i < n; i++) { const t = A.currentTime + i * .34, o = A.createOscillator(), g = A.createGain(); o.type = 'triangle'; o.frequency.setValueAtTime(1250, t); o.frequency.linearRampToValueAtTime(1750, t + .07); o.frequency.exponentialRampToValueAtTime(980, t + .28); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(1, t + .04); g.gain.exponentialRampToValueAtTime(.001, t + .3); o.connect(g).connect(P); o.start(t); o.stop(t + .32); } }
+  horn() { if (!this.on) return; const A = this.a, t = A.currentTime, g = A.createGain(), l = A.createBiquadFilter(); l.type = 'lowpass'; l.frequency.value = 420; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(.22, t + .5); g.gain.setValueAtTime(.22, t + 2.2); g.gain.exponentialRampToValueAtTime(.0008, t + 4.200); for (const f of [87.300, 88.100, 130.800]) { const o = A.createOscillator(); o.type = 'sawtooth'; o.frequency.value = f; o.connect(l); o.start(t); o.stop(t + 4.300); } l.connect(g).connect(this.m); }
+  update(speed, L) { if (!this.on) return; const t = this.a.currentTime, k = Math.min(1, speed / 28); this.eng.gain.setTargetAtTime(.03 + k * .10, t, .5); this.osc.forEach((o) => o.frequency.setTargetAtTime(o.f0 * (1 + k * .32), t, .7)); this.wash.G.gain.setTargetAtTime(.02 + k * .14, t, .4); this.rain.G.gain.setTargetAtTime(L.rain * .34, t, .8); if (t > this.next) { if (L.day > .6 && L.rain < .2) this.gull(); this.next = t + 9 + Math.random() * 14; } }
+}
